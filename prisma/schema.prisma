@@ -1,0 +1,204 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  ASSET_MANAGER
+  INVESTOR
+  LENDER_VIEWER
+}
+
+enum AssetClass {
+  RESIDENTIAL
+  COMMERCIAL
+}
+
+enum AssetStage {
+  PIPELINE
+  STABILIZING
+  STABILIZED
+  REFINANCE
+}
+
+enum DealStage {
+  LEAD
+  UNDERWRITING
+  LOI
+  DILIGENCE
+  CLOSING
+  CONVERTED
+}
+
+model Organization {
+  id          String      @id @default(cuid())
+  name        String
+  createdAt   DateTime    @default(now())
+  users       User[]
+  deals       Deal[]
+  assets      Asset[]
+  investors   Investor[]
+  documents   Document[]
+  lenderPacks LenderPack[]
+}
+
+model User {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  email          String       @unique
+  role           UserRole
+  organization   Organization @relation(fields: [organizationId], references: [id])
+}
+
+model Deal {
+  id               String       @id @default(cuid())
+  organizationId   String
+  assetId          String?
+  name             String
+  market           String
+  assetClass       AssetClass
+  stage            DealStage
+  askingPrice      Decimal      @db.Decimal(14, 2)
+  projectedNoi     Decimal      @db.Decimal(14, 2)
+  projectedCapRate Decimal      @db.Decimal(6, 4)
+  projectedDscr    Decimal      @db.Decimal(6, 3)
+  createdAt        DateTime     @default(now())
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  asset            Asset?       @relation(fields: [assetId], references: [id])
+}
+
+model Asset {
+  id                  String              @id @default(cuid())
+  organizationId      String
+  name                String
+  market              String
+  assetClass          AssetClass
+  stage               AssetStage
+  address             String
+  acquisitionDate     DateTime
+  units               Int?
+  squareFeet          Int?
+  purchasePrice       Decimal             @db.Decimal(14, 2)
+  currentNoi          Decimal             @db.Decimal(14, 2)
+  occupancyRate       Decimal             @db.Decimal(5, 2)
+  delinquencyRate     Decimal?            @db.Decimal(5, 2)
+  turnoverRate        Decimal?            @db.Decimal(5, 2)
+  leaseRiskScore      Decimal?            @db.Decimal(5, 2)
+  organization        Organization        @relation(fields: [organizationId], references: [id])
+  leases              Lease[]
+  rentRollEntries     RentRollEntry[]
+  capexItems          CapexItem[]
+  maintenanceTickets  MaintenanceTicket[]
+  investorAccess      InvestorAssetAccess[]
+  deal                Deal[]
+  lenderPacks         LenderPack[]
+}
+
+model Lease {
+  id               String   @id @default(cuid())
+  assetId          String
+  tenantName       String
+  suite            String?
+  annualRent       Decimal  @db.Decimal(14, 2)
+  monthlyRent      Decimal  @db.Decimal(14, 2)
+  camRecovery      Decimal? @db.Decimal(14, 2)
+  escalationPct    Decimal? @db.Decimal(5, 2)
+  expirationDate   DateTime
+  exposurePercent  Decimal? @db.Decimal(5, 2)
+  asset            Asset    @relation(fields: [assetId], references: [id])
+}
+
+model RentRollEntry {
+  id             String   @id @default(cuid())
+  assetId        String
+  tenantName     String
+  unitOrSuite    String
+  monthlyRent    Decimal  @db.Decimal(14, 2)
+  status         String
+  leaseEnd       DateTime?
+  delinquent     Boolean  @default(false)
+  asset          Asset    @relation(fields: [assetId], references: [id])
+}
+
+model CapexItem {
+  id            String   @id @default(cuid())
+  assetId       String
+  title         String
+  category      String
+  status        String
+  budget        Decimal  @db.Decimal(14, 2)
+  committed     Decimal  @db.Decimal(14, 2)
+  targetDate    DateTime
+  asset         Asset    @relation(fields: [assetId], references: [id])
+}
+
+model MaintenanceTicket {
+  id            String   @id @default(cuid())
+  assetId       String
+  title         String
+  priority      String
+  status        String
+  openedAt      DateTime
+  resolvedAt    DateTime?
+  asset         Asset    @relation(fields: [assetId], references: [id])
+}
+
+model Vendor {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  category       String
+  contactEmail   String
+}
+
+model Investor {
+  id             String                @id @default(cuid())
+  organizationId String
+  name           String
+  email          String
+  commitment     Decimal               @db.Decimal(14, 2)
+  organization   Organization          @relation(fields: [organizationId], references: [id])
+  assets         InvestorAssetAccess[]
+}
+
+model InvestorAssetAccess {
+  id          String   @id @default(cuid())
+  investorId  String
+  assetId     String
+  entityName  String
+  ownershipBp Int
+  investor    Investor @relation(fields: [investorId], references: [id])
+  asset       Asset    @relation(fields: [assetId], references: [id])
+}
+
+model Document {
+  id             String       @id @default(cuid())
+  organizationId String
+  assetId        String?
+  title          String
+  category       String
+  storageKey     String
+  accessLevel    String
+  signedUrlToken String?
+  expiresAt      DateTime?
+  organization   Organization @relation(fields: [organizationId], references: [id])
+}
+
+model LenderPack {
+  id               String       @id @default(cuid())
+  organizationId   String
+  assetId          String
+  generatedAt      DateTime     @default(now())
+  qualityScore     Int
+  dscrSnapshot     Decimal      @db.Decimal(5, 2)
+  shareToken       String       @unique
+  tokenExpiresAt   DateTime
+  organization     Organization @relation(fields: [organizationId], references: [id])
+  asset            Asset        @relation(fields: [assetId], references: [id])
+}
